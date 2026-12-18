@@ -1,37 +1,76 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
+  MapPin,
   ArrowRight,
+  Volume2,
+  Square,
   Menu,
   X,
-  MapPin,
-  Scale,
-  CheckCircle2,
-  ShieldCheck,
-  Mic,
-  TrendingUp,
-  Handshake,
-  ClipboardCheck,
-  Truck,
+  ChevronDown,
+  BookOpen,
+  Compass,
+  Sparkles,
+  Moon,
+  Library,
   Globe,
-  Phone,
-  Mail,
+  Check,
 } from 'lucide-react';
-import { BrandLogo } from '@/components/BrandLogo';
-import { MarketTicker } from '@/components/MarketTicker';
-import { WolofAssistantPanel } from '@/components/WolofAssistant';
-import { Badge, Button, Modal } from '@/components/ui/Primitives';
-import { useGanaar } from '@/context/GanaarContext';
-import { Batch } from '@/types';
-import { formatFCFA } from '@/utils/format';
+import { NoorLogo } from '../../components/islamic/NoorLogo';
+import { InteractiveDevicePreview } from './InteractiveDevicePreview';
+import { LocationModal } from '../../components/modals/LocationModal';
+import { useApp } from '../../store/AppContext';
+import { getCityById, getNextPrayerInfo, formatTimeDisplay } from '../../data/prayerData';
+import { speakArabicDemo, stopAudioDemo } from '../../utils/audioPlayer';
+
+const ECOSYSTEM_PREVIEW = [
+  {
+    id: 'library',
+    name: 'Digital Islamic Library',
+    desc: 'Curated classical texts, commentaries, and verified translations in a serene reading room.',
+  },
+  {
+    id: 'arabic',
+    name: 'Arabic Language Lab',
+    desc: 'Root-word exploration, Quranic morphology, and guided Arabic comprehension.',
+  },
+  {
+    id: 'research',
+    name: 'Islamic Research',
+    desc: 'Structured scholarly citations across tafsir, hadith chains, and comparative fiqh.',
+  },
+  {
+    id: 'learning',
+    name: 'Online Learning',
+    desc: 'Self-paced courses with qualified teachers covering foundations, spirituality, and history.',
+  },
+  {
+    id: 'travel',
+    name: 'Islamic Travel',
+    desc: 'Thoughtful Umrah & heritage travel planning with sacred site reflections.',
+  },
+  {
+    id: 'charity',
+    name: 'Charity & Giving',
+    desc: 'Transparent Zakah & Sadaqah tracking connected to vetted humanitarian initiatives.',
+  },
+];
 
 export const LandingPage: React.FC = () => {
+  const { state, updateState, showToast } = useApp();
   const navigate = useNavigate();
-  const { batches, language, setLanguage, loginAsRole } = useGanaar();
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
+  const [locationModalOpen, setLocationModalOpen] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  const [playingVerse, setPlayingVerse] = useState(false);
+  const [newsletterEmail, setNewsletterEmail] = useState('');
+  const [newsletterDone, setNewsletterDone] = useState(false);
+  const [ecosystemModal, setEcosystemModal] = useState<(typeof ECOSYSTEM_PREVIEW)[0] | null>(null);
+
+  const city = getCityById(state.profile.cityId);
+  const prayerInfo = getNextPrayerInfo(city, now);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 36);
@@ -39,911 +78,741 @@ export const LandingPage: React.FC = () => {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const heroBatch = batches[0];
-  const previewBatches = batches.slice(0, 6);
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
 
-  const navItems = [
-    { href: '#accueil', label: language === 'fr' ? 'Accueil' : 'Home' },
-    { href: '#fonctionnement', label: language === 'fr' ? 'Notre fonctionnement' : 'How it works' },
-    { href: '#marche', label: language === 'fr' ? 'Marché' : 'Marketplace' },
-    { href: '#producteurs', label: language === 'fr' ? 'Pour les producteurs' : 'For farmers' },
-    { href: '#apropos', label: language === 'fr' ? 'À propos' : 'About' },
-  ];
+  useEffect(() => () => stopAudioDemo(), []);
 
-  const handleQuickRole = (role: 'farmer' | 'buyer' | 'slaughterhouse', path: string) => {
-    loginAsRole(role);
-    navigate(path);
+  // Configurable Ramadan 2027 demo countdown (approx Feb 8, 2027 — subject to moon sighting)
+  const ramadanTarget = new Date('2027-02-08T00:00:00Z');
+  const daysToRamadan = Math.max(
+    0,
+    Math.ceil((ramadanTarget.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+  );
+
+  const handleToggleRecitation = () => {
+    if (playingVerse) {
+      stopAudioDemo();
+      setPlayingVerse(false);
+    } else {
+      setPlayingVerse(true);
+      const ok = speakArabicDemo('فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ۝ إِنَّ مَعَ الْعُسْرِ يُسْرًا', () =>
+        setPlayingVerse(false)
+      );
+      if (!ok) {
+        setPlayingVerse(false);
+        showToast('Audio playback preview requires browser speech support', 'info');
+      }
+    }
+  };
+
+  const handleNewsletterSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newsletterEmail.trim() || !newsletterEmail.includes('@')) {
+      showToast('Please enter a valid email address', 'info');
+      return;
+    }
+    setNewsletterDone(true);
+    setNewsletterEmail('');
+    showToast('Thank you for subscribing to NOOR updates');
   };
 
   return (
-    <div className="min-h-screen bg-ivory text-charcoal">
+    <div className="min-h-screen bg-[#F7F5EF] dark:bg-[#17201C] text-[#202E28] dark:text-[#F2EFE9]">
       {/* 6.1 Navigation */}
       <header
-        className={`fixed top-0 inset-x-0 z-40 transition-all duration-300 ${
+        className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ${
           scrolled
-            ? 'bg-cream/95 backdrop-blur-md border-b border-border shadow-soft py-3'
-            : 'bg-gradient-to-b from-forest-deep/70 to-transparent py-5'
+            ? 'bg-[#F7F5EF]/95 dark:bg-[#17201C]/95 backdrop-blur-md border-b border-[#E5E1D8] dark:border-[#2E3D36] py-3.5'
+            : 'bg-transparent py-5'
         }`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
-          <a href="#accueil" className="shrink-0">
-            <BrandLogo variant={scrolled ? 'dark' : 'light'} showDescriptor />
-          </a>
+        <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
+          <Link to="/" aria-label="NOOR Home">
+            <NoorLogo light={!scrolled} size="md" />
+          </Link>
 
-          <nav className="hidden lg:flex items-center gap-7">
-            {navItems.map((item) => (
+          <nav className="hidden md:flex items-center gap-8 text-sm">
+            {[
+              ['Explore', '#explore'],
+              ['Features', '#features'],
+              ['Quran', '#quran-preview'],
+              ['Ramadan', '#ramadan-preview'],
+              ['About', '#ecosystem'],
+            ].map(([label, href]) => (
               <a
-                key={item.href}
-                href={item.href}
-                className={`text-sm font-medium transition-colors ${
+                key={label}
+                href={href}
+                className={`transition-colors ${
                   scrolled
-                    ? 'text-charcoal/80 hover:text-forest'
-                    : 'text-ivory/85 hover:text-ivory'
+                    ? 'text-[#202E28]/80 dark:text-[#F2EFE9]/80 hover:text-[#354438]'
+                    : 'text-[#F7F5EF]/85 hover:text-white'
                 }`}
               >
-                {item.label}
+                {label}
               </a>
             ))}
           </nav>
 
-          <div className="hidden lg:flex items-center gap-3">
+          <div className="hidden md:flex items-center gap-3">
             <button
-              onClick={() => setLanguage(language === 'fr' ? 'en' : 'fr')}
-              className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg border transition-colors ${
+              onClick={() => {
+                const next =
+                  state.profile.language === 'English'
+                    ? 'العربية'
+                    : state.profile.language === 'العربية'
+                    ? 'اردو'
+                    : 'English';
+                updateState((p) => ({ ...p, profile: { ...p.profile, language: next } }));
+                showToast(`Language preference: ${next}`, 'info');
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors ${
                 scrolled
-                  ? 'border-border text-charcoal hover:bg-linen'
-                  : 'border-ivory/25 text-ivory hover:bg-ivory/10'
+                  ? 'border-[#E5E1D8] dark:border-[#2E3D36] text-[#202E28] dark:text-[#F2EFE9] hover:bg-[#EEEAE0]'
+                  : 'border-white/25 text-[#F7F5EF] hover:bg-white/10'
               }`}
-              aria-label="Changer de langue"
             >
               <Globe className="w-3.5 h-3.5" />
-              {language.toUpperCase()}
+              {state.profile.language}
             </button>
             <Link
-              to="/login"
-              className={`text-sm font-medium px-3 py-2 rounded-lg transition-colors ${
+              to="/app"
+              className={`px-3.5 py-2 rounded-full text-xs font-medium transition-colors ${
                 scrolled
-                  ? 'text-forest hover:bg-linen'
-                  : 'text-ivory hover:bg-ivory/10'
+                  ? 'text-[#202E28] dark:text-[#F2EFE9] hover:bg-[#EEEAE0]'
+                  : 'text-[#F7F5EF] hover:bg-white/10'
               }`}
             >
-              {language === 'fr' ? 'Connexion' : 'Sign in'}
+              Sign In
             </Link>
-            <Button
-              variant={scrolled ? 'primary' : 'sand'}
-              size="sm"
-              onClick={() => navigate('/onboarding')}
+            <Link
+              to="/app"
+              className={`px-5 py-2.5 rounded-full text-xs font-medium transition-all ${
+                scrolled
+                  ? 'bg-[#354438] text-[#F7F5EF] hover:bg-[#202E28]'
+                  : 'bg-[#F7F5EF] text-[#202E28] hover:bg-[#EEEAE0]'
+              }`}
             >
-              {language === 'fr' ? 'Rejoindre Ganaar' : 'Join Ganaar'}
-            </Button>
+              Explore App
+            </Link>
           </div>
 
           <button
-            onClick={() => setMobileMenuOpen(true)}
-            className={`lg:hidden p-2 rounded-lg ${
-              scrolled ? 'text-forest hover:bg-linen' : 'text-ivory hover:bg-ivory/10'
-            }`}
-            aria-label="Menu"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            className={`md:hidden p-2 rounded-lg ${scrolled ? 'text-[#202E28]' : 'text-white'}`}
+            aria-label="Toggle menu"
           >
-            <Menu className="w-6 h-6" />
+            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </div>
-      </header>
 
-      {/* Mobile Drawer */}
-      <AnimatePresence>
+        {/* Mobile Nav Drawer */}
         {mobileMenuOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setMobileMenuOpen(false)}
-              className="fixed inset-0 bg-forest-deep/50"
-            />
-            <motion.div
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'tween', duration: 0.25 }}
-              className="fixed right-0 top-0 bottom-0 w-80 max-w-[85vw] bg-cream border-l border-border p-6 flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between mb-8">
-                  <BrandLogo variant="dark" />
-                  <button
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="p-2 rounded-lg text-muted hover:bg-linen"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-                <div className="flex flex-col gap-1">
-                  {navItems.map((item) => (
-                    <a
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="px-3 py-3 rounded-lg text-base font-medium text-charcoal hover:bg-linen"
-                    >
-                      {item.label}
-                    </a>
-                  ))}
-                </div>
-              </div>
-              <div className="space-y-3 pt-6 border-t border-border">
-                <div className="flex items-center justify-between px-1">
-                  <span className="text-xs text-muted">Langue / Language</span>
-                  <button
-                    onClick={() => setLanguage(language === 'fr' ? 'en' : 'fr')}
-                    className="text-xs font-semibold text-forest px-2.5 py-1 rounded-md bg-linen"
-                  >
-                    {language === 'fr' ? 'Français (FR)' : 'English (EN)'}
-                  </button>
-                </div>
-                <Button fullWidth variant="outline" onClick={() => navigate('/login')}>
-                  {language === 'fr' ? 'Connexion' : 'Sign in'}
-                </Button>
-                <Button fullWidth variant="primary" onClick={() => navigate('/onboarding')}>
-                  {language === 'fr' ? 'Rejoindre Ganaar' : 'Join Ganaar'}
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* 6.2 Hero Section */}
-      <section
-        id="accueil"
-        className="relative min-h-[88vh] lg:min-h-[92vh] flex items-center pt-24 pb-16 overflow-hidden"
-      >
-        <motion.div
-          initial={{ scale: 1.06 }}
-          animate={{ scale: 1 }}
-          transition={{ duration: 1.4, ease: 'easeOut' }}
-          className="absolute inset-0"
-        >
-          <img
-            src="/images/hero-farm.jpg"
-            alt="Ferme avicole moderne au Sénégal au lever du jour"
-            className="w-full h-full object-cover object-center"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-forest-deep/90 via-forest-deep/65 to-forest-deep/35" />
-          <div className="absolute inset-0 bg-gradient-to-t from-forest-deep/75 via-transparent to-transparent" />
-        </motion.div>
-
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
-          <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-            {/* Left Copy */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.65, ease: 'easeOut' }}
-              className="lg:col-span-7 text-ivory"
-            >
-              <span className="inline-flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.2em] text-sand-light mb-5">
-                <span className="w-6 h-[1px] bg-sand" />
-                {language === 'fr'
-                  ? 'LE NOUVEAU VISAGE DE LA FILIÈRE AVICOLE'
-                  : 'THE NEW FACE OF SENEGALESE POULTRY'}
-              </span>
-
-              <h1 className="font-editorial text-4xl sm:text-5xl lg:text-[62px] leading-[1.06] text-ivory mb-6">
-                {language === 'fr'
-                  ? 'De la ferme à votre table. En toute confiance.'
-                  : 'From farm to your table. With complete confidence.'}
-              </h1>
-
-              <p className="text-base sm:text-lg text-ivory/85 max-w-xl leading-relaxed mb-8 font-normal">
-                {language === 'fr'
-                  ? 'Ganaar connecte les producteurs avicoles aux restaurants, hôtels et acheteurs professionnels, pour une filière plus simple, plus transparente et plus accessible.'
-                  : 'Ganaar connects poultry farmers with restaurants, hotels, and wholesale buyers through a central processing facility for a simpler, more transparent supply chain.'}
-              </p>
-
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
-                <Button
-                  variant="sand"
-                  size="lg"
-                  onClick={() => handleQuickRole('buyer', '/buyer/marketplace')}
-                >
-                  {language === 'fr' ? 'Explorer le marché' : 'Explore marketplace'}
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="lg"
-                  onClick={() => handleQuickRole('farmer', '/farmer/dashboard')}
-                  className="!bg-ivory/10 !border-ivory/30 !text-ivory hover:!bg-ivory/20"
-                >
-                  {language === 'fr' ? 'Je suis producteur' : 'I am a farmer'}
-                </Button>
-              </div>
-
-              {/* Quick Demo Role Pills */}
-              <div className="mt-8 pt-6 border-t border-ivory/15 flex flex-wrap items-center gap-2 text-xs text-ivory/75">
-                <span className="mr-1">Accès rapide démo :</span>
-                <button
-                  onClick={() => handleQuickRole('farmer', '/farmer/dashboard')}
-                  className="px-2.5 py-1 rounded-full bg-ivory/10 hover:bg-ivory/20 text-ivory transition-colors"
-                >
-                  Espace Producteur
-                </button>
-                <button
-                  onClick={() => handleQuickRole('buyer', '/buyer/dashboard')}
-                  className="px-2.5 py-1 rounded-full bg-ivory/10 hover:bg-ivory/20 text-ivory transition-colors"
-                >
-                  Espace Acheteur
-                </button>
-                <button
-                  onClick={() => handleQuickRole('slaughterhouse', '/slaughterhouse/dashboard')}
-                  className="px-2.5 py-1 rounded-full bg-ivory/10 hover:bg-ivory/20 text-ivory transition-colors"
-                >
-                  Espace Abattoir
-                </button>
-              </div>
-            </motion.div>
-
-            {/* Right Floating Marketplace Panel */}
-            {heroBatch && (
-              <motion.div
-                initial={{ opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.7, delay: 0.18, ease: 'easeOut' }}
-                className="lg:col-span-5"
-              >
-                <div className="bg-cream/95 backdrop-blur-md border border-ivory/40 rounded-2xl p-5 sm:p-6 shadow-panel text-charcoal">
-                  <div className="flex items-center justify-between gap-2 mb-4">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-forest">
-                      <span className="w-2 h-2 rounded-full bg-success animate-pulse" />
-                      Lot disponible maintenant
-                    </span>
-                    <span className="text-[11px] font-mono text-muted">{heroBatch.id}</span>
-                  </div>
-
-                  <div className="relative h-44 rounded-xl overflow-hidden mb-4">
-                    <img
-                      src={heroBatch.image}
-                      alt={heroBatch.name}
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute bottom-2.5 left-2.5 bg-forest-deep/85 text-ivory text-xs font-medium px-2.5 py-1 rounded-md backdrop-blur-sm">
-                      {heroBatch.type}
-                    </div>
-                  </div>
-
-                  <div className="flex items-start justify-between gap-3 mb-4">
-                    <div>
-                      <h3 className="font-semibold text-forest text-base">{heroBatch.name}</h3>
-                      <p className="text-xs text-muted flex items-center gap-1 mt-0.5">
-                        <MapPin className="w-3.5 h-3.5 text-sand-dark" />
-                        {heroBatch.farmerName} · {heroBatch.location}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-lg font-bold text-forest">
-                        {formatFCFA(heroBatch.pricePerKg)}
-                      </p>
-                      <p className="text-[11px] text-muted">par kg (démo)</p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2 py-3 border-y border-border text-center mb-4">
-                    <div>
-                      <p className="text-[11px] text-muted">Stock</p>
-                      <p className="text-sm font-semibold text-charcoal">
-                        {heroBatch.availableQuantity} sujets
-                      </p>
-                    </div>
-                    <div className="border-x border-border">
-                      <p className="text-[11px] text-muted">Poids moy.</p>
-                      <p className="text-sm font-semibold text-charcoal">
-                        {heroBatch.avgWeightKg} kg
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-muted">Statut</p>
-                      <p className="text-sm font-semibold text-success">Prêt</p>
-                    </div>
-                  </div>
-
-                  <Button
-                    fullWidth
-                    variant="primary"
-                    onClick={() => setSelectedBatch(heroBatch)}
-                  >
-                    Voir la fiche du lot
-                    <ArrowRight className="w-4 h-4" />
-                  </Button>
-                </div>
-              </motion.div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Restrained Illustrative Statistics Strip */}
-      <section className="bg-cream border-b border-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 flex-1">
+          <div className="md:hidden bg-[#F7F5EF] dark:bg-[#17201C] border-b border-[#E5E1D8] dark:border-[#2E3D36] px-6 py-5 space-y-4">
+            <div className="flex flex-col gap-3 text-sm">
               {[
-                { value: '120+', label: 'Producteurs connectés (démo)' },
-                { value: `${batches.length}`, label: 'Lots actifs sur le marché' },
-                { value: '45+', label: 'Hôtels & restaurants (démo)' },
-                { value: '1 840', label: 'Volailles disponibles' },
-              ].map((stat) => (
-                <div key={stat.label} className="border-l-2 border-sand/60 pl-4">
-                  <p className="font-editorial text-2xl sm:text-3xl text-forest">{stat.value}</p>
-                  <p className="text-xs text-muted mt-0.5">{stat.label}</p>
-                </div>
+                ['Explore', '#explore'],
+                ['Features', '#features'],
+                ['Quran', '#quran-preview'],
+                ['Ramadan', '#ramadan-preview'],
+                ['About', '#ecosystem'],
+              ].map(([label, href]) => (
+                <a
+                  key={label}
+                  href={href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="py-1 text-[#202E28] dark:text-[#F2EFE9]"
+                >
+                  {label}
+                </a>
               ))}
             </div>
-            <span className="text-[11px] uppercase tracking-[0.14em] text-muted shrink-0">
-              Chiffres illustratifs · Prototype
+            <Link
+              to="/app"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block w-full text-center py-3 rounded-full bg-[#354438] text-[#F7F5EF] text-sm font-medium"
+            >
+              Explore NOOR App
+            </Link>
+          </div>
+        )}
+      </header>
+
+      {/* 6.2 Cinematic Hero Section */}
+      <section className="relative min-h-[92vh] flex items-center justify-center overflow-hidden bg-[#202E28]">
+        <motion.img
+          src="/images/hero-mosque.jpg"
+          alt="Serene grand mosque courtyard at dawn"
+          initial={{ scale: 1.06, opacity: 0.75 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ duration: 1.8, ease: 'easeOut' }}
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#202E28]/65 via-[#202E28]/45 to-[#202E28]/80" />
+
+        <div className="relative z-10 max-w-4xl mx-auto px-6 text-center text-[#F7F5EF] pt-16">
+          <motion.p
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6 }}
+            className="text-[11px] sm:text-xs uppercase tracking-[0.26em] text-[#C8B99F] mb-5"
+          >
+            A more connected way to experience your faith
+          </motion.p>
+
+          <motion.h1
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.15 }}
+            className="font-serif-display text-4xl sm:text-6xl lg:text-7xl leading-[1.08] tracking-tight"
+          >
+            Your faith.
+            <br />
+            Your everyday companion.
+          </motion.h1>
+
+          <motion.p
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.3 }}
+            className="mt-6 text-base sm:text-lg text-[#F7F5EF]/85 max-w-2xl mx-auto leading-relaxed font-light"
+          >
+            Everything you need to read, learn, reflect and stay connected with your faith —
+            thoughtfully brought together in one place.
+          </motion.p>
+
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.45 }}
+            className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4"
+          >
+            <Link
+              to="/app"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-full bg-[#F7F5EF] text-[#202E28] text-sm font-medium hover:bg-[#EEEAE0] transition-colors"
+            >
+              Explore NOOR <ArrowRight className="w-4 h-4" />
+            </Link>
+            <a
+              href="#features"
+              className="w-full sm:w-auto inline-flex items-center justify-center px-8 py-3.5 rounded-full border border-[#F7F5EF]/35 text-[#F7F5EF] text-sm font-medium hover:bg-white/10 transition-colors"
+            >
+              Discover Features
+            </a>
+          </motion.div>
+        </div>
+
+        <a
+          href="#prayer-strip"
+          className="absolute bottom-7 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 text-[#F7F5EF]/70 hover:text-white transition-colors text-[11px] uppercase tracking-[0.2em]"
+        >
+          <span>Scroll to explore</span>
+          <ChevronDown className="w-4 h-4 animate-bounce" />
+        </a>
+      </section>
+
+      {/* 6.3 Live Prayer Information Strip */}
+      <section
+        id="prayer-strip"
+        className="bg-white dark:bg-[#1E2924] border-b border-[#E5E1D8] dark:border-[#2E3D36]"
+      >
+        <div className="max-w-7xl mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-4">
+          <button
+            onClick={() => setLocationModalOpen(true)}
+            className="inline-flex items-center gap-2.5 text-left group"
+          >
+            <div className="w-9 h-9 rounded-full bg-[#EEEAE0] dark:bg-[#222F29] flex items-center justify-center text-[#354438] dark:text-[#C8B99F]">
+              <MapPin className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-xs text-[#85877F]">Location (Demo)</p>
+              <p className="text-sm font-medium group-hover:text-[#354438] transition-colors">
+                {city.name}, {city.country}
+              </p>
+            </div>
+          </button>
+
+          <div className="flex flex-wrap items-center gap-6 sm:gap-10">
+            <div>
+              <p className="text-xs text-[#85877F]">Local Time</p>
+              <p className="text-sm font-medium tabular-nums">
+                {formatTimeDisplay(prayerInfo.localTime24, state.profile.timeFormat)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-[#85877F]">Next Prayer</p>
+              <p className="text-sm font-medium text-[#354438] dark:text-[#9AA58F]">
+                {prayerInfo.nextPrayer.name} ·{' '}
+                <span className="tabular-nums">
+                  {formatTimeDisplay(prayerInfo.nextPrayer.time, state.profile.timeFormat)}
+                </span>
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-[#85877F]">Countdown</p>
+              <p className="text-sm font-semibold tabular-nums text-[#A88B65]">
+                {prayerInfo.countdown}
+              </p>
+            </div>
+            <div className="hidden lg:block">
+              <p className="text-xs text-[#85877F]">Hijri Date (Demo)</p>
+              <p className="text-sm font-medium">9 Rajab 1448 AH</p>
+            </div>
+          </div>
+
+          <Link
+            to="/app/prayer"
+            className="text-xs font-medium text-[#354438] dark:text-[#C8B99F] hover:underline inline-flex items-center gap-1"
+          >
+            Full Timetable <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      </section>
+
+      {/* 6.4 Introduction Section */}
+      <section id="explore" className="py-24 px-6">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div className="lg:col-span-5 space-y-6">
+            <span className="text-xs uppercase tracking-[0.22em] text-[#A88B65] font-medium">
+              Philosophy
             </span>
+            <h2 className="font-serif-display text-3xl sm:text-5xl leading-tight">
+              Faith, thoughtfully brought together.
+            </h2>
+            <p className="text-[#85877F] text-base leading-relaxed">
+              From your daily prayers to deeper learning, discover a calmer and more connected way
+              to experience your faith. Designed with architectural restraint so nothing distracts
+              from what matters.
+            </p>
+            <div className="pt-2">
+              <Link
+                to="/app"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#354438] text-[#F7F5EF] text-sm font-medium hover:bg-[#202E28] transition-colors"
+              >
+                Enter the Application <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          </div>
+          <div className="lg:col-span-7">
+            <div className="rounded-3xl overflow-hidden border border-[#E5E1D8] dark:border-[#2E3D36] shadow-sm">
+              <img
+                src="/images/intro-architecture.jpg"
+                alt="Sunlit limestone Islamic courtyard arches"
+                loading="lazy"
+                className="w-full h-[380px] sm:h-[460px] object-cover hover:scale-[1.02] transition-transform duration-700"
+              />
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 6.3 Live Poultry Market Ticker */}
-      <MarketTicker />
-
-      {/* 6.4 How Ganaar Works — Editorial 3-stage asymmetrical layout */}
-      <section id="fonctionnement" className="py-20 lg:py-28 bg-ivory bg-grain">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="max-w-2xl mb-16">
-            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-sage">
-              Notre fonctionnement
+      {/* 6.5 Feature Showcase (Alternating Editorial Layout) */}
+      <section id="features" className="py-20 px-6 bg-white/60 dark:bg-[#1E2924]/30">
+        <div className="max-w-6xl mx-auto space-y-20">
+          <div className="max-w-2xl">
+            <span className="text-xs uppercase tracking-[0.22em] text-[#A88B65] font-medium">
+              Core Experience
             </span>
-            <h2 className="font-editorial text-3xl sm:text-5xl text-forest mt-3 leading-tight">
-              Une filière structurée autour de trois acteurs clés.
+            <h2 className="font-serif-display text-3xl sm:text-4xl mt-2">
+              Every module crafted with quiet precision.
             </h2>
           </div>
 
-          <div className="space-y-16 lg:space-y-24">
-            {/* Stage 01 */}
-            <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-              <div className="lg:col-span-6">
-                <div className="rounded-2xl overflow-hidden border border-border shadow-soft aspect-[4/3]">
-                  <img
-                    src="/images/farmer-portrait.jpg"
-                    alt="Producteur avicole sénégalais"
-                    className="w-full h-full object-cover hover:scale-[1.02] transition-transform duration-500"
-                  />
+          {[
+            {
+              tag: 'Holy Quran',
+              title: 'The words you return to.',
+              desc: 'Explore the Holy Quran with refined Uthmanic Arabic typography, verified translations, sourced Tafsir notes, and calm audio recitation.',
+              cta: 'Explore Quran',
+              to: '/app/quran',
+              icon: <BookOpen className="w-5 h-5" />,
+              visual: (
+                <div className="bg-[#F7F5EF] dark:bg-[#222F29] rounded-3xl p-8 border border-[#E5E1D8] dark:border-[#2E3D36] space-y-4">
+                  <p className="text-xs uppercase tracking-widest text-[#A88B65]">Surah Ash-Sharh · 94:5–6</p>
+                  <p className="font-quran text-2xl sm:text-3xl text-right leading-[2.4]">
+                    فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ۝ إِنَّ مَعَ الْعُسْرِ يُسْرًا
+                  </p>
+                  <p className="text-sm text-[#85877F]">
+                    “For indeed, with hardship [will be] ease. Indeed, with hardship [will be] ease.”
+                  </p>
                 </div>
-              </div>
-              <div className="lg:col-span-6 lg:pl-6">
-                <span className="font-editorial text-4xl text-sand">01</span>
-                <h3 className="font-editorial text-2xl sm:text-3xl text-forest mt-2 mb-4">
-                  Les producteurs
-                </h3>
-                <p className="text-base text-charcoal/80 leading-relaxed mb-6">
-                  Les éleveurs de Thiès, Mbour, Kaolack ou des Niayes publient leurs lots disponibles en quelques étapes simples, précisent le poids moyen, le prix au kilo et gèrent leurs offres sans intermédiaires opaques.
-                </p>
-                <Button
-                  variant="outline"
-                  onClick={() => handleQuickRole('farmer', '/farmer/dashboard')}
+              ),
+            },
+            {
+              tag: 'Salah & Qibla',
+              title: 'Stay connected to every prayer.',
+              desc: 'Location-based prayer schedules, Adhan preferences, an interactive Qibla compass, and nearby mosque discovery — unified in one place.',
+              cta: 'Explore Prayer',
+              to: '/app/prayer',
+              icon: <Compass className="w-5 h-5" />,
+              visual: (
+                <div className="bg-[#202E28] text-[#F7F5EF] rounded-3xl p-8 space-y-5">
+                  <div className="flex items-center justify-between text-xs text-[#C8B99F]">
+                    <span>{city.name}, {city.country}</span>
+                    <span>Qibla {city.qiblaDegrees}°</span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-2 text-center">
+                    {(['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'] as const).map((p) => (
+                      <div
+                        key={p}
+                        className={`rounded-xl py-3 px-1 ${
+                          prayerInfo.nextPrayer.name === p
+                            ? 'bg-[#354438] border border-[#C8B99F]/50'
+                            : 'bg-white/5'
+                        }`}
+                      >
+                        <p className="text-[11px] text-[#C8B99F]">{p}</p>
+                        <p className="text-xs font-medium tabular-nums mt-1">{city.times[p]}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              tag: 'NOOR AI Assistant',
+              title: 'Questions deserve thoughtful answers.',
+              desc: 'An Islamic learning companion that distinguishes between Quran, Hadith, and scholarly Fiqh perspectives — tailored to your school of thought.',
+              cta: 'Meet the Assistant',
+              to: '/app/assistant',
+              icon: <Sparkles className="w-5 h-5" />,
+              visual: (
+                <div className="bg-[#F7F5EF] dark:bg-[#222F29] rounded-3xl p-8 border border-[#E5E1D8] dark:border-[#2E3D36] space-y-4">
+                  <div className="inline-flex items-center gap-2 text-xs text-[#354438] dark:text-[#9AA58F] bg-[#EEEAE0] dark:bg-[#1E2924] px-3 py-1 rounded-full">
+                    <Sparkles className="w-3.5 h-3.5" /> Fiqh-aware · Sourced References
+                  </div>
+                  <p className="text-sm font-medium">“What is Zakah and who must pay it?”</p>
+                  <p className="text-sm text-[#85877F] leading-relaxed">
+                    Zakah is the third pillar of Islam — an obligatory annual charity (2.5% of
+                    eligible net wealth) paid when zakatable assets exceed the Nisab for one lunar
+                    year (Quran 9:60).
+                  </p>
+                </div>
+              ),
+            },
+            {
+              tag: 'Ramadan Companion',
+              title: 'Make room for what matters.',
+              desc: 'A serene companion for your Ramadan routine — Suhoor and Iftar schedules, Quran Khatam planning, and daily reflection prompts.',
+              cta: 'Explore Ramadan',
+              to: '/app/ramadan',
+              icon: <Moon className="w-5 h-5" />,
+              visual: (
+                <div className="rounded-3xl overflow-hidden border border-[#E5E1D8] dark:border-[#2E3D36] relative h-56">
+                  <img
+                    src="/images/ramadan-evening.jpg"
+                    alt="Warm lantern-lit mosque courtyard during Ramadan"
+                    loading="lazy"
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-[#202E28]/45 flex items-end p-6 text-[#F7F5EF]">
+                    <div>
+                      <p className="text-xs uppercase tracking-widest text-[#C8B99F]">Ramadan 2027 Preview</p>
+                      <p className="font-serif-display text-2xl mt-1">Daily Planner &amp; Khatam Guide</p>
+                    </div>
+                  </div>
+                </div>
+              ),
+            },
+            {
+              tag: 'Islamic Knowledge',
+              title: 'Keep learning, one day at a time.',
+              desc: 'Discover verified Hadith collections, authentic daily Duas, practical Zakah & Inheritance calculators, and editorial Islamic guides.',
+              cta: 'Explore Library',
+              to: '/app/hadith',
+              icon: <Library className="w-5 h-5" />,
+              visual: (
+                <div className="bg-[#F7F5EF] dark:bg-[#222F29] rounded-3xl p-8 border border-[#E5E1D8] dark:border-[#2E3D36] grid grid-cols-2 gap-3">
+                  {[
+                    ['Hadith Library', '/app/hadith'],
+                    ['Daily Duas', '/app/duas'],
+                    ['Zakah Calculator', '/app/zakah'],
+                    ['Islamic Guides', '/app/guides'],
+                  ].map(([title, route]) => (
+                    <Link
+                      key={title}
+                      to={route}
+                      className="p-4 rounded-2xl bg-white dark:bg-[#1E2924] border border-[#E5E1D8] dark:border-[#2E3D36] hover:border-[#354438] transition-colors flex items-center justify-between text-sm font-medium"
+                    >
+                      <span>{title}</span>
+                      <ArrowRight className="w-4 h-4 text-[#A88B65]" />
+                    </Link>
+                  ))}
+                </div>
+              ),
+            },
+          ].map((item, idx) => (
+            <div
+              key={item.tag}
+              className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center"
+            >
+              <div className={`lg:col-span-5 space-y-4 ${idx % 2 === 1 ? 'lg:order-2' : ''}`}>
+                <div className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-[#A88B65]">
+                  {item.icon}
+                  <span>{item.tag}</span>
+                </div>
+                <h3 className="font-serif-display text-3xl leading-snug">{item.title}</h3>
+                <p className="text-[#85877F] text-base leading-relaxed">{item.desc}</p>
+                <Link
+                  to={item.to}
+                  className="inline-flex items-center gap-2 text-sm font-medium text-[#354438] dark:text-[#C8B99F] hover:gap-3 transition-all pt-1"
                 >
-                  Découvrir l’espace producteur
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
+                  {item.cta} <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+              <div className={`lg:col-span-7 ${idx % 2 === 1 ? 'lg:order-1' : ''}`}>
+                {item.visual}
               </div>
             </div>
+          ))}
+        </div>
+      </section>
 
-            {/* Stage 02 */}
-            <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-              <div className="lg:col-span-6 lg:order-2">
-                <div className="rounded-2xl overflow-hidden border border-border shadow-soft aspect-[4/3]">
-                  <img
-                    src="/images/buyer-chef.jpg"
-                    alt="Acheteuse professionnelle en cuisine à Dakar"
-                    className="w-full h-full object-cover hover:scale-[1.02] transition-transform duration-500"
-                  />
-                </div>
-              </div>
-              <div className="lg:col-span-6 lg:order-1 lg:pr-6">
-                <span className="font-editorial text-4xl text-sand">02</span>
-                <h3 className="font-editorial text-2xl sm:text-3xl text-forest mt-2 mb-4">
-                  Les acheteurs professionnels
-                </h3>
-                <p className="text-base text-charcoal/80 leading-relaxed mb-6">
-                  Restaurants, hôtels et grossistes comparent les lots disponibles par race et région, négocient directement le prix au kilogramme, passent commande en volume et règlent via Wave ou Orange Money.
-                </p>
-                <Button
-                  variant="outline"
-                  onClick={() => handleQuickRole('buyer', '/buyer/marketplace')}
-                >
-                  Explorer le marché B2B
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
-              </div>
-            </div>
+      {/* 6.6 Interactive Feature Preview */}
+      <InteractiveDevicePreview />
 
-            {/* Stage 03 */}
-            <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-              <div className="lg:col-span-6">
-                <div className="rounded-2xl overflow-hidden border border-border shadow-soft aspect-[4/3]">
-                  <img
-                    src="/images/slaughterhouse-ops.jpg"
-                    alt="Station de pesée et traitement à l'abattoir central"
-                    className="w-full h-full object-cover hover:scale-[1.02] transition-transform duration-500"
-                  />
-                </div>
-              </div>
-              <div className="lg:col-span-6 lg:pl-6">
-                <span className="font-editorial text-4xl text-sand">03</span>
-                <h3 className="font-editorial text-2xl sm:text-3xl text-forest mt-2 mb-4">
-                  L’abattoir central
-                </h3>
-                <p className="text-base text-charcoal/80 leading-relaxed mb-6">
-                  Chaque commande transite par un abattoir partenaire : réception du lot, pesée certifiée, inspection sanitaire, abattage et préparation sur mesure. Chaque étape met à jour le suivi en temps réel.
-                </p>
-                <Button
-                  variant="outline"
-                  onClick={() => handleQuickRole('slaughterhouse', '/slaughterhouse/dashboard')}
-                >
-                  Voir les opérations abattoir
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
-              </div>
+      {/* 6.7 Quran Preview Section */}
+      <section id="quran-preview" className="py-24 px-6 bg-arch-pattern">
+        <div className="max-w-4xl mx-auto text-center space-y-8">
+          <span className="text-xs uppercase tracking-[0.22em] text-[#A88B65] font-medium">
+            Verse for Reflection
+          </span>
+          <div className="bg-white dark:bg-[#1E2924] rounded-3xl p-8 sm:p-12 border border-[#E5E1D8] dark:border-[#2E3D36] shadow-xs space-y-6">
+            <p className="font-quran text-3xl sm:text-4xl leading-[2.4] text-[#202E28] dark:text-[#F2EFE9]">
+              فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ۝ إِنَّ مَعَ الْعُسْرِ يُسْرًا
+            </p>
+            <p className="font-editorial text-xl sm:text-2xl italic text-[#354438] dark:text-[#C8B99F]">
+              “For indeed, with hardship [will be] ease. Indeed, with hardship [will be] ease.”
+            </p>
+            <p className="text-xs uppercase tracking-[0.2em] text-[#85877F]">
+              Surah Ash-Sharh · Verses 5–6
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <button
+                onClick={handleToggleRecitation}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#E5E1D8] dark:border-[#2E3D36] hover:border-[#354438] text-sm font-medium transition-colors"
+              >
+                {playingVerse ? <Square className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                {playingVerse ? 'Stop Audio Preview' : 'Listen to Verse'}
+              </button>
+              <Link
+                to="/app/quran/reading?surah=94"
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#354438] text-[#F7F5EF] text-sm font-medium hover:bg-[#202E28] transition-colors"
+              >
+                Open Quran <ArrowRight className="w-4 h-4" />
+              </Link>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 6.5 Marketplace Preview */}
-      <section id="marche" className="py-20 lg:py-28 bg-cream border-y border-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-sage">
-                Aperçu du marché en direct (Démo)
-              </span>
-              <h2 className="font-editorial text-3xl sm:text-5xl text-forest mt-2">
-                Lots disponibles aujourd’hui.
-              </h2>
-            </div>
-            <Button
-              variant="primary"
-              onClick={() => handleQuickRole('buyer', '/buyer/marketplace')}
+      {/* 6.8 Ramadan Section */}
+      <section id="ramadan-preview" className="relative py-28 px-6 overflow-hidden bg-[#202E28] text-[#F7F5EF]">
+        <img
+          src="/images/ramadan-evening.jpg"
+          alt="Warm Ramadan twilight courtyard"
+          loading="lazy"
+          className="absolute inset-0 w-full h-full object-cover opacity-35"
+        />
+        <div className="relative z-10 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          <div className="lg:col-span-6 space-y-5">
+            <span className="text-xs uppercase tracking-[0.22em] text-[#C8B99F]">
+              Ramadan 2027 · Demo Target Date
+            </span>
+            <h2 className="font-serif-display text-4xl sm:text-5xl">A month to reconnect.</h2>
+            <p className="text-[#F7F5EF]/80 text-base leading-relaxed">
+              Prepare for Ramadan with Suhoor and Iftar schedules, a peaceful Quran Khatam planner,
+              and daily reflections. Actual start date is subject to moon sighting.
+            </p>
+            <Link
+              to="/app/ramadan"
+              className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[#F7F5EF] text-[#202E28] text-sm font-medium hover:bg-[#EEEAE0] transition-colors"
             >
-              Voir tout le marché
-              <ArrowRight className="w-4 h-4" />
-            </Button>
+              Explore Ramadan Companion <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+          <div className="lg:col-span-6 grid grid-cols-2 gap-4">
+            <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-6">
+              <p className="text-xs uppercase tracking-widest text-[#C8B99F]">Demo Countdown</p>
+              <p className="font-serif-display text-4xl mt-2 tabular-nums">{daysToRamadan}</p>
+              <p className="text-xs text-[#F7F5EF]/75 mt-1">Days until target demo date</p>
+            </div>
+            <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-6">
+              <p className="text-xs uppercase tracking-widest text-[#C8B99F]">Suhoor &amp; Iftar</p>
+              <p className="text-sm mt-3 tabular-nums">Suhoor: 05:18 AM</p>
+              <p className="text-sm mt-1 tabular-nums">Iftar: 06:01 PM</p>
+              <p className="text-[11px] text-[#F7F5EF]/60 mt-2">Sample {city.name} timings</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 21. Future Ecosystem Preview */}
+      <section id="ecosystem" className="py-24 px-6">
+        <div className="max-w-6xl mx-auto">
+          <div className="max-w-2xl mb-12">
+            <span className="text-xs uppercase tracking-[0.22em] text-[#A88B65] font-medium">
+              Islam4Everyone Vision
+            </span>
+            <h2 className="font-serif-display text-3xl sm:text-4xl mt-2">
+              More ways to stay connected.
+            </h2>
+            <p className="text-[#85877F] mt-3">
+              Designed from day one to grow into a complete digital Islamic ecosystem. Click any
+              pillar to preview the roadmap direction.
+            </p>
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {previewBatches.map((batch) => (
-              <div
-                key={batch.id}
-                onClick={() => setSelectedBatch(batch)}
-                className="group cursor-pointer bg-white border border-border rounded-2xl overflow-hidden shadow-soft hover:shadow-elevated hover:border-forest/30 transition-all duration-200 flex flex-col"
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {ECOSYSTEM_PREVIEW.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setEcosystemModal(item)}
+                className="text-left p-6 rounded-2xl bg-white dark:bg-[#1E2924] border border-[#E5E1D8] dark:border-[#2E3D36] hover:border-[#354438] hover:-translate-y-0.5 transition-all group"
               >
-                <div className="relative aspect-[4/3] overflow-hidden bg-linen">
-                  <img
-                    src={batch.image}
-                    alt={batch.name}
-                    loading="lazy"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                    <span className="bg-forest-deep/85 backdrop-blur-sm text-ivory text-xs font-medium px-2.5 py-1 rounded-md">
-                      {batch.type}
-                    </span>
-                  </div>
-                  <div className="absolute top-3 right-3">
-                    <Badge variant={batch.status === 'available' ? 'success' : 'warning'} className="!bg-white/95">
-                      {batch.availableQuantity} sujets
-                    </Badge>
-                  </div>
+                <div className="flex items-center justify-between mb-4">
+                  <span className="text-[11px] uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#EEEAE0] dark:bg-[#222F29] text-[#A88B65]">
+                    Coming Soon
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-[#85877F] group-hover:text-[#354438] group-hover:translate-x-0.5 transition-all" />
                 </div>
-
-                <div className="p-5 flex-1 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between text-xs text-muted mb-1.5">
-                      <span className="flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-sand-dark" />
-                        {batch.location}
-                      </span>
-                      <span className="font-mono">{batch.id}</span>
-                    </div>
-                    <h3 className="font-semibold text-forest text-base group-hover:text-forest-deep">
-                      {batch.name}
-                    </h3>
-                    <p className="text-xs text-muted mt-1">{batch.farmerName}</p>
-                  </div>
-
-                  <div className="mt-4 pt-4 border-t border-border flex items-end justify-between">
-                    <div>
-                      <p className="text-[11px] text-muted">Prix au kilo</p>
-                      <p className="text-lg font-bold text-forest">
-                        {formatFCFA(batch.pricePerKg)}
-                        <span className="text-xs font-normal text-muted">/kg</span>
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-[11px] text-muted flex items-center justify-end gap-1">
-                        <Scale className="w-3 h-3" /> {batch.avgWeightKg} kg moy.
-                      </p>
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-forest mt-1">
-                        Détails <ArrowRight className="w-3.5 h-3.5" />
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
+                <h3 className="font-serif-display text-xl">{item.name}</h3>
+                <p className="text-sm text-[#85877F] mt-2 leading-relaxed">{item.desc}</p>
+              </button>
             ))}
           </div>
         </div>
       </section>
 
-      {/* 6.6 Farmer & 6.7 Buyer Split Editorial Sections */}
-      <section id="producteurs" className="py-20 lg:py-28 bg-ivory">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-20">
-          {/* Farmer Focus */}
-          <div className="grid lg:grid-cols-12 gap-10 items-center bg-white border border-border rounded-3xl p-8 sm:p-12 shadow-soft">
-            <div className="lg:col-span-7">
-              <Badge variant="sand" className="mb-4">Pour les producteurs</Badge>
-              <h2 className="font-editorial text-3xl sm:text-4xl text-forest leading-tight mb-4">
-                Votre élevage mérite de meilleures opportunités.
-              </h2>
-              <p className="text-charcoal/80 leading-relaxed mb-6">
-                Vendez vos bandes plus vite, sans incertitude sur les prix ni pertes de temps. Ganaar vous met directement en relation avec des acheteurs professionnels réguliers.
-              </p>
-              <div className="grid sm:grid-cols-2 gap-3.5 mb-8">
-                {[
-                  'Publier vos lots en 2 minutes',
-                  'Recevoir des offres d’acheteurs pros',
-                  'Négocier vos prix en toute transparence',
-                  'Outil de pesée mobile intégré',
-                  'Suivre les cours du marché',
-                  'Navigation assistée par voix en Wolof',
-                ].map((feat) => (
-                  <div key={feat} className="flex items-start gap-2.5 text-sm text-charcoal">
-                    <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
-                    <span>{feat}</span>
-                  </div>
-                ))}
-              </div>
-              <Button
-                variant="primary"
-                size="lg"
-                onClick={() => handleQuickRole('farmer', '/farmer/batches/new')}
-              >
-                Publier un lot (Démo)
-                <ArrowRight className="w-4 h-4" />
-              </Button>
-            </div>
-            <div className="lg:col-span-5">
-              <div className="rounded-2xl overflow-hidden aspect-[4/3] border border-border">
-                <img
-                  src="/images/poulet-fermier.jpg"
-                  alt="Poulets fermiers en plein air"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Buyer Focus */}
-          <div className="grid lg:grid-cols-12 gap-10 items-center bg-forest text-ivory rounded-3xl p-8 sm:p-12 shadow-elevated">
-            <div className="lg:col-span-5 lg:order-1">
-              <div className="rounded-2xl overflow-hidden aspect-[4/3] border border-ivory/15">
-                <img
-                  src="/images/poulet-chair.jpg"
-                  alt="Approvisionnement volaille pour restaurants"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            </div>
-            <div className="lg:col-span-7 lg:order-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-sand/20 text-sand-light border border-sand/30 mb-4">
-                Pour les restaurants, hôtels & grossistes
-              </span>
-              <h2 className="font-editorial text-3xl sm:text-4xl text-ivory leading-tight mb-4">
-                Un approvisionnement plus simple. Des producteurs plus proches.
-              </h2>
-              <p className="text-ivory/80 leading-relaxed mb-6">
-                Sécurisez vos volumes hebdomadaires avec des lots calibrés, un traitement professionnel à l’abattoir et une visibilité complète de la ferme à la livraison.
-              </p>
-              <div className="grid sm:grid-cols-2 gap-3.5 mb-8">
-                {[
-                  'Producteurs identifiés (statut démo)',
-                  'Comparaison des lots par calibre & prix',
-                  'Négociation directe du prix/kg',
-                  'Commandes en volume simplifiées',
-                  'Suivi temps réel à l’abattoir',
-                  'Paiement Wave & Orange Money (démo)',
-                ].map((feat) => (
-                  <div key={feat} className="flex items-start gap-2.5 text-sm text-ivory/90">
-                    <ShieldCheck className="w-4 h-4 text-sand shrink-0 mt-0.5" />
-                    <span>{feat}</span>
-                  </div>
-                ))}
-              </div>
-              <Button
-                variant="sand"
-                size="lg"
-                onClick={() => handleQuickRole('buyer', '/buyer/suppliers')}
-              >
-                Trouver des producteurs
-                <ArrowRight className="w-4 h-4" />
-              </Button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 6.8 Wolof Accessibility Section */}
-      <section className="py-20 lg:py-28 bg-linen/60 border-y border-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-            <div className="lg:col-span-5 space-y-6">
-              <Badge variant="forest">
-                <Mic className="w-3.5 h-3.5" />
-                Accessibilité vocale Wolof
-              </Badge>
-              <h2 className="font-editorial text-3xl sm:text-5xl text-forest leading-tight">
-                Une plateforme qui parle votre langue.
-              </h2>
-              <p className="text-base text-charcoal/80 leading-relaxed">
-                Parce que la technologie agricole doit inclure tous les éleveurs, Ganaar intègre un assistant vocal pensé pour le Wolof : consulter son stock, publier un lot ou vérifier une commande simplement à la voix.
-              </p>
-              <div className="rounded-2xl overflow-hidden border border-border shadow-soft aspect-[4/3]">
-                <img
-                  src="/images/wolof-voice.jpg"
-                  alt="Producteur utilisant l'assistant vocal Wolof sur son téléphone"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            </div>
-
-            <div className="lg:col-span-7">
-              <WolofAssistantPanel embedded />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 6.9 Trust & Process Supply-Chain Timeline */}
-      <section id="apropos" className="py-20 lg:py-28 bg-cream">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-14">
-            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-sage">
-              Traçabilité de bout en bout
-            </span>
-            <h2 className="font-editorial text-3xl sm:text-4xl text-forest mt-2">
-              Chaque étape maîtrisée, de la ferme à la livraison.
-            </h2>
-          </div>
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-6 gap-4">
-            {[
-              { step: '01', title: 'Inscription ferme', icon: ShieldCheck },
-              { step: '02', title: 'Publication du lot', icon: TrendingUp },
-              { step: '03', title: 'Commande acheteur', icon: Handshake },
-              { step: '04', title: 'Traitement abattoir', icon: ClipboardCheck },
-              { step: '05', title: 'Pesée certifiée', icon: Scale },
-              { step: '06', title: 'Livraison / Collecte', icon: Truck },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={item.step}
-                  className="bg-white border border-border rounded-2xl p-5 flex flex-col justify-between shadow-soft"
-                >
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="font-mono text-xs text-sand-dark font-semibold">{item.step}</span>
-                    <div className="w-8 h-8 rounded-lg bg-ivory flex items-center justify-center text-forest">
-                      <Icon className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <p className="text-sm font-semibold text-forest">{item.title}</p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* 6.10 Final CTA */}
-      <section className="bg-forest-deep text-ivory py-20 lg:py-24 relative overflow-hidden">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
-          <h2 className="font-editorial text-3xl sm:text-5xl text-ivory mb-5 leading-tight">
-            Construisons ensemble une filière avicole plus forte.
-          </h2>
-          <p className="text-base sm:text-lg text-ivory/80 max-w-2xl mx-auto mb-9">
-            Rejoignez Ganaar et découvrez une nouvelle façon de connecter producteurs, acheteurs professionnels et abattoirs au Sénégal.
+      {/* 6.9 Final CTA */}
+      <section className="py-24 px-6 bg-[#202E28] text-[#F7F5EF] bg-arch-pattern">
+        <div className="max-w-3xl mx-auto text-center space-y-6">
+          <h2 className="font-serif-display text-4xl sm:text-5xl">Make space for what matters.</h2>
+          <p className="text-[#F7F5EF]/80 text-base sm:text-lg">
+            Your daily companion for prayer, learning and reflection.
           </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Button variant="sand" size="lg" onClick={() => navigate('/onboarding')}>
-              Rejoindre Ganaar
-              <ArrowRight className="w-4 h-4" />
-            </Button>
-            <Button
-              variant="outline"
-              size="lg"
-              onClick={() => handleQuickRole('buyer', '/buyer/marketplace')}
-              className="!bg-transparent !border-ivory/35 !text-ivory hover:!bg-ivory/10"
+          <div className="pt-2">
+            <button
+              onClick={() => navigate('/app')}
+              className="inline-flex items-center gap-2 px-8 py-4 rounded-full bg-[#F7F5EF] text-[#202E28] text-sm font-medium hover:bg-[#EEEAE0] transition-colors"
             >
-              Découvrir le marché
-            </Button>
+              Explore NOOR <ArrowRight className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </section>
 
-      {/* 6.11 Premium Footer */}
-      <footer className="bg-forest text-ivory/80 border-t border-ivory/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-ivory/10">
-            <div className="lg:col-span-4 space-y-4">
-              <BrandLogo variant="light" showDescriptor />
-              <p className="text-sm text-ivory/70 leading-relaxed max-w-xs">
-                Plateforme numérique dédiée à la filière avicole sénégalaise. Démonstration interactive frontend.
-              </p>
-              <div className="flex items-center gap-2 pt-2">
-                <button
-                  onClick={() => setLanguage('fr')}
-                  className={`text-xs px-2.5 py-1 rounded ${
-                    language === 'fr' ? 'bg-sand text-forest-deep font-semibold' : 'bg-ivory/10'
-                  }`}
-                >
-                  Français
-                </button>
-                <button
-                  onClick={() => setLanguage('en')}
-                  className={`text-xs px-2.5 py-1 rounded ${
-                    language === 'en' ? 'bg-sand text-forest-deep font-semibold' : 'bg-ivory/10'
-                  }`}
-                >
-                  English
-                </button>
+      {/* 6.10 Footer */}
+      <footer className="bg-[#EEEAE0] dark:bg-[#17201C] border-t border-[#E5E1D8] dark:border-[#2E3D36] py-16 px-6">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-12 gap-10">
+          <div className="md:col-span-4 space-y-4">
+            <NoorLogo size="md" showSubtext />
+            <p className="text-sm text-[#85877F] leading-relaxed max-w-xs">
+              A little closer to faith, every day. Built with care for a more connected Muslim
+              community.
+            </p>
+          </div>
+
+          <div className="md:col-span-2 space-y-3 text-sm">
+            <p className="font-medium text-xs uppercase tracking-widest text-[#A88B65]">Explore</p>
+            <ul className="space-y-2 text-[#85877F]">
+              <li><Link to="/app/quran" className="hover:text-[#202E28]">Quran</Link></li>
+              <li><Link to="/app/prayer" className="hover:text-[#202E28]">Prayer</Link></li>
+              <li><Link to="/app/ramadan" className="hover:text-[#202E28]">Ramadan</Link></li>
+              <li><Link to="/app/hadith" className="hover:text-[#202E28]">Islamic Library</Link></li>
+            </ul>
+          </div>
+
+          <div className="md:col-span-2 space-y-3 text-sm">
+            <p className="font-medium text-xs uppercase tracking-widest text-[#A88B65]">Platform</p>
+            <ul className="space-y-2 text-[#85877F]">
+              <li><a href="#explore" className="hover:text-[#202E28]">About</a></li>
+              <li><Link to="/app/settings" className="hover:text-[#202E28]">Personalisation</Link></li>
+              <li><button onClick={() => showToast('Demo privacy notice: all data stays in your browser', 'info')} className="hover:text-[#202E28]">Privacy</button></li>
+              <li><button onClick={() => showToast('Interactive client acquisition prototype', 'info')} className="hover:text-[#202E28]">Terms</button></li>
+            </ul>
+          </div>
+
+          <div className="md:col-span-4 space-y-3">
+            <p className="font-medium text-xs uppercase tracking-widest text-[#A88B65]">
+              Stay Informed
+            </p>
+            <p className="text-sm text-[#85877F]">
+              Receive thoughtful updates as we prepare for Ramadan 2027.
+            </p>
+            {newsletterDone ? (
+              <div className="flex items-center gap-2 text-sm text-[#354438] dark:text-[#9AA58F] py-2">
+                <Check className="w-4 h-4" /> Subscribed for demo updates.
               </div>
-            </div>
-
-            <div className="lg:col-span-2 space-y-2.5 text-sm">
-              <p className="text-xs uppercase tracking-[0.15em] text-sand font-semibold mb-3">
-                Marché
-              </p>
-              <button
-                onClick={() => handleQuickRole('buyer', '/buyer/marketplace')}
-                className="block hover:text-ivory"
-              >
-                Lots disponibles
-              </button>
-              <button
-                onClick={() => handleQuickRole('buyer', '/buyer/suppliers')}
-                className="block hover:text-ivory"
-              >
-                Producteurs
-              </button>
-              <button
-                onClick={() => handleQuickRole('buyer', '/buyer/orders')}
-                className="block hover:text-ivory"
-              >
-                Suivi de commandes
-              </button>
-            </div>
-
-            <div className="lg:col-span-3 space-y-2.5 text-sm">
-              <p className="text-xs uppercase tracking-[0.15em] text-sand font-semibold mb-3">
-                Applications démo
-              </p>
-              <button
-                onClick={() => handleQuickRole('farmer', '/farmer/dashboard')}
-                className="block hover:text-ivory"
-              >
-                Espace Producteur
-              </button>
-              <button
-                onClick={() => handleQuickRole('buyer', '/buyer/dashboard')}
-                className="block hover:text-ivory"
-              >
-                Espace Acheteur B2B
-              </button>
-              <button
-                onClick={() => handleQuickRole('slaughterhouse', '/slaughterhouse/dashboard')}
-                className="block hover:text-ivory"
-              >
-                Espace Abattoir Central
-              </button>
-            </div>
-
-            <div className="lg:col-span-3 space-y-2.5 text-sm">
-              <p className="text-xs uppercase tracking-[0.15em] text-sand font-semibold mb-3">
-                Contact (Illustratif)
-              </p>
-              <p className="flex items-center gap-2 text-ivory/75">
-                <MapPin className="w-4 h-4 text-sand shrink-0" />
-                Dakar & Thiès, Sénégal
-              </p>
-              <p className="flex items-center gap-2 text-ivory/75">
-                <Phone className="w-4 h-4 text-sand shrink-0" />
-                +221 33 800 00 00 (Démo)
-              </p>
-              <p className="flex items-center gap-2 text-ivory/75">
-                <Mail className="w-4 h-4 text-sand shrink-0" />
-                contact@ganaar-demo.sn
-              </p>
-            </div>
+            ) : (
+              <form onSubmit={handleNewsletterSubmit} className="flex gap-2">
+                <input
+                  type="email"
+                  value={newsletterEmail}
+                  onChange={(e) => setNewsletterEmail(e.target.value)}
+                  placeholder="Enter your email"
+                  aria-label="Email address"
+                  className="flex-1 px-4 py-2.5 rounded-full bg-white dark:bg-[#222F29] border border-[#E5E1D8] dark:border-[#2E3D36] text-sm focus:outline-none focus:border-[#354438]"
+                />
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-full bg-[#354438] text-[#F7F5EF] text-sm font-medium hover:bg-[#202E28] transition-colors"
+                >
+                  Join
+                </button>
+              </form>
+            )}
           </div>
+        </div>
 
-          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-ivory/55">
-            <p>© 2026 Ganaar. Prototype interactif de démonstration — données simulées.</p>
-            <div className="flex items-center gap-5">
-              <span>Confidentialité</span>
-              <span>Conditions d’utilisation</span>
-            </div>
-          </div>
+        <div className="max-w-7xl mx-auto mt-12 pt-6 border-t border-[#E5E1D8] dark:border-[#2E3D36] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#85877F]">
+          <p>© {new Date().getFullYear()} NOOR — Islam4Everyone. Interactive Product Demonstration.</p>
+          <p>Built with care for a more connected Muslim community.</p>
         </div>
       </footer>
 
-      {/* Batch Quick-View Modal */}
-      <Modal
-        open={Boolean(selectedBatch)}
-        onClose={() => setSelectedBatch(null)}
-        title={selectedBatch?.name}
-        subtitle={
-          selectedBatch
-            ? `${selectedBatch.id} · ${selectedBatch.farmerName} (${selectedBatch.location})`
-            : ''
-        }
-        maxWidth="lg"
-      >
-        {selectedBatch && (
-          <div className="space-y-5">
-            <div className="aspect-[16/9] rounded-xl overflow-hidden border border-border">
-              <img
-                src={selectedBatch.image}
-                alt={selectedBatch.name}
-                className="w-full h-full object-cover"
-              />
-            </div>
-            <p className="text-sm text-charcoal/85 leading-relaxed">{selectedBatch.description}</p>
-            <div className="grid grid-cols-3 gap-3 bg-white border border-border rounded-xl p-4 text-center">
-              <div>
-                <p className="text-xs text-muted">Prix / kg</p>
-                <p className="text-base font-bold text-forest">
-                  {formatFCFA(selectedBatch.pricePerKg)}
-                </p>
-              </div>
-              <div className="border-x border-border">
-                <p className="text-xs text-muted">Stock disponible</p>
-                <p className="text-base font-bold text-charcoal">
-                  {selectedBatch.availableQuantity} sujets
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted">Poids moyen</p>
-                <p className="text-base font-bold text-charcoal">{selectedBatch.avgWeightKg} kg</p>
-              </div>
-            </div>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <Button
-                fullWidth
-                variant="primary"
-                onClick={() => {
-                  const id = selectedBatch.id;
-                  setSelectedBatch(null);
-                  loginAsRole('buyer');
-                  navigate(`/marketplace/${id}`);
-                }}
+      {/* Location Modal */}
+      <LocationModal open={locationModalOpen} onClose={() => setLocationModalOpen(false)} />
+
+      {/* Future Ecosystem Preview Modal */}
+      {ecosystemModal && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-[#202E28]/55 backdrop-blur-xs p-4"
+          onClick={() => setEcosystemModal(null)}
+        >
+          <div
+            className="max-w-md w-full bg-[#F7F5EF] dark:bg-[#1E2924] rounded-2xl p-6 border border-[#E5E1D8] dark:border-[#2E3D36] space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] uppercase tracking-widest text-[#A88B65]">
+                Future Ecosystem Pillar
+              </span>
+              <button
+                onClick={() => setEcosystemModal(null)}
+                className="p-1.5 rounded-full hover:bg-[#EEEAE0]"
+                aria-label="Close"
               >
-                Ouvrir la fiche & commander
-                <ArrowRight className="w-4 h-4" />
-              </Button>
-              <Button
-                fullWidth
-                variant="outline"
-                onClick={() => setSelectedBatch(null)}
-              >
-                Fermer
-              </Button>
+                <X className="w-4 h-4" />
+              </button>
             </div>
+            <h3 className="font-serif-display text-2xl">{ecosystemModal.name}</h3>
+            <p className="text-sm text-[#85877F] leading-relaxed">{ecosystemModal.desc}</p>
+            <p className="text-xs text-[#85877F] bg-[#EEEAE0]/70 dark:bg-[#222F29] p-3 rounded-xl">
+              Planned for Phase 2+ of the Islam4Everyone ecosystem roadmap following the Ramadan
+              2027 core launch.
+            </p>
+            <button
+              onClick={() => setEcosystemModal(null)}
+              className="w-full py-2.5 rounded-full bg-[#354438] text-[#F7F5EF] text-sm font-medium"
+            >
+              Close Preview
+            </button>
           </div>
-        )}
-      </Modal>
+        </div>
+      )}
     </div>
   );
 };

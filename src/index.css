@@ -1,0 +1,132 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ivory: #F7F5EF;
+  --color-limestone: #EEEAE0;
+  --color-olive: #354438;
+  --color-forest: #202E28;
+  --color-sage: #9AA58F;
+  --color-sandstone: #C8B99F;
+  --color-bronze: #A88B65;
+  --color-pure: #FFFFFF;
+  --color-muted: #85877F;
+  --color-stone-border: #E5E1D8;
+
+  --font-serif: "DM Serif Display", "Cormorant Garamond", Georgia, serif;
+  --font-editorial: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-quran: "Amiri Quran", "Noto Naskh Arabic", serif;
+  --font-arabic: "Noto Naskh Arabic", "Amiri Quran", serif;
+}
+
+:root {
+  --bg-primary: #F7F5EF;
+  --bg-secondary: #EEEAE0;
+  --bg-card: #FFFFFF;
+  --text-primary: #202E28;
+  --text-secondary: #85877F;
+  --accent-primary: #354438;
+  --accent-sage: #9AA58F;
+  --accent-sandstone: #C8B99F;
+  --accent-bronze: #A88B65;
+  --border-color: #E5E1D8;
+}
+
+.dark {
+  --bg-primary: #17201C;
+  --bg-secondary: #1E2924;
+  --bg-card: #222F29;
+  --text-primary: #F2EFE9;
+  --text-secondary: #A6ACA5;
+  --accent-primary: #9AA58F;
+  --accent-sage: #9AA58F;
+  --accent-sandstone: #C8B99F;
+  --accent-bronze: #C4A47A;
+  --border-color: #2E3D36;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: var(--font-sans);
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  overflow-x: hidden;
+}
+
+.font-serif-display {
+  font-family: var(--font-serif);
+}
+
+.font-editorial {
+  font-family: var(--font-editorial);
+}
+
+.font-quran {
+  font-family: var(--font-quran);
+  direction: rtl;
+  unicode-bidi: isolate;
+  line-height: 2.35;
+  letter-spacing: 0;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+}
+
+.font-arabic {
+  font-family: var(--font-arabic);
+  direction: rtl;
+  unicode-bidi: isolate;
+  line-height: 2;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle architectural geometric texture */
+.bg-arch-pattern {
+  background-image: radial-gradient(circle at 1px 1px, rgba(53, 68, 56, 0.06) 1px, transparent 0);
+  background-size: 28px 28px;
+}
+
+.dark .bg-arch-pattern {
+  background-image: radial-gradient(circle at 1px 1px, rgba(200, 185, 159, 0.06) 1px, transparent 0);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(133, 135, 127, 0.3);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(53, 68, 56, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Safe area padding for mobile bottom nav */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
